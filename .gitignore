@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.pages-build-*/
+out/
+.data/
+.env*
+!.env.example
+*.tsbuildinfo
+/package-lock.json
+atlas/Screenshot 2026-11-30 064828.png
