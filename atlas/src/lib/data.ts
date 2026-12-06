@@ -6,13 +6,13 @@ export type TrackKey = 'uni' | 'stan' | 'sys' | 'c1' | 'c2' | 'lc' | 'en';
 export interface Task { id: string; tr: TrackKey; title: string; g?: string; d?: string; due?: boolean; now?: boolean; note?: string }
 
 export const TR: Record<TrackKey, { n: string; c: string; d: string }> = {
-  uni: { n: 'University', c: '#f59e0b', d: 'Fall 2026 term · 6 courses' },
+  uni: { n: 'University', c: '#e2e8f0', d: 'Fall 2026 term · 6 courses' },
   stan: { n: 'Stanford CS329Z', c: '#f43f5e', d: 'Engineering AI Agents' },
   sys: { n: 'System Design', c: '#22d3ee', d: 'Alex Xu · 16 chapters' },
   c1: { n: 'IBM · RAG & Agentic AI', c: '#3b82f6', d: 'Coursera · 10 courses · ~101 hours' },
   c2: { n: 'Agentic AI Security', c: '#a78bfa', d: 'Coursera · LearningMate · 10 courses · ~26 hours' },
   lc: { n: 'LangChain → LangGraph', c: '#34d399', d: 'AI Engineering Mastery' },
-  en: { n: 'Learn English: Beginning Grammar Specialization', c: '#fb923c', d: 'Coursera · UC Irvine · Beginner · 4 weeks · 10 hrs/week' },
+  en: { n: 'Learn English: Beginning Grammar Specialization', c: '#d4a373', d: 'Coursera · UC Irvine · Beginner · 4 weeks · 10 hrs/week' },
 };
 
 /** University term window: classes in SCH repeat weekly inside this range. */
@@ -22,6 +22,7 @@ export const G_PENDING = 'Pending exercises';
 export const G_OPEN = 'Open loops';
 
 export const TASKS: Task[] = [];
+export const G_CAL = 'Added from calendar';
 const add = (tr: TrackKey, title: string, o: Partial<Task> = {}) => TASKS.push({ id: tr + '|' + title, tr, title, ...o });
 
 ['Distributed Systems', 'Machine Learning', 'Computational Intelligence', 'Operating System II', 'Knowledge Based System', 'Fund. of Economics']
@@ -175,6 +176,13 @@ const EN3 = 'Course 3 · Simple Past Tense';
   'Simple Past Irregular Verbs — Practice Assignment',
   'Simple Past with Regular & Irregular Verbs — Graded Assignment',
 ].forEach(t => add('en', t, { g: EN3 }));
+
+const BASE_COUNT = TASKS.length;
+/** Calendar events with a track become tasks of that track (id "ev|<eventId>"). Rebuilt in place whenever the events change. */
+export function setCalendarTasks(events: { id: string; title: string; date: string; track: string }[]) {
+  TASKS.length = BASE_COUNT;
+  events.forEach(e => { if (e.track in TR) TASKS.push({ id: 'ev|' + e.id, tr: e.track as TrackKey, title: e.title, g: G_CAL, d: e.date }); });
+}
 
 /** Initial progress for a brand-new database. 0 = not started, 1 = in progress, 2 = done. */
 export const SEED: Record<string, number> = {};

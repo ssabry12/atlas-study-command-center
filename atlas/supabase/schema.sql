@@ -6,8 +6,10 @@ create table if not exists events (
   time text not null default '',-- HH:MM (24h) or empty = all day
   minutes int not null default 0,
   track text not null default '',
+  note text not null default '',
   created_at timestamptz not null default now()
 );
+alter table events add column if not exists note text not null default '';
 create table if not exists progress (
   id text primary key,
   data jsonb not null default '{}'::jsonb,

@@ -1,29 +1,26 @@
 'use client';
+import { createPortal } from 'react-dom';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { TASKS, TERM, TR, SCH, TrackKey } from '@/lib/data';
-import { Ev, c24, mfmt, tmin, ymd } from '@/lib/logic';
-import { PlanBlock, planOn } from '@/lib/plan';
+import { Ev, Progress, c24, mfmt, tmin, ymd } from '@/lib/logic';
+import { linkedTasks } from '@/lib/done';
+import { CalItem, Fil, itemsForDay, shortName } from '@/lib/day';
 
 /** Week / day / month calendar from Command Center.html, fed by classes, Stanford dates, the study plan, and your own events. */
-const HH = 64, H0 = 7, H1 = 23;
+const HH = 64, H0 = 0, H1 = 24;
 type View = 'month' | 'week' | 'day';
-type Fil = { cls: boolean; stan: boolean; plan: boolean; mine: boolean };
-type CalItem = {
-  k: 'cls' | 'stan' | 'plan' | 'mine';
-  t: string; sub: string; detail: string; group: string;
-  s: number | null; dur: number; c: string; day: string;
-  eid?: string; ev?: Ev;
-};
 type Pop =
-  | { mode: 'view'; title: string; sub: string; detail: string; date: string; s: number | null; e: number | null; c: string; x: number; y: number }
-  | { mode: 'new' | 'edit'; id?: string; title: string; date: string; s: number; e: number; track: string; x: number; y: number };
+  | { mode: 'view'; title: string; sub: string; detail: string; date: string; s: number | null; e: number | null; c: string; key: string; links: string[] }
+  | { mode: 'new' | 'edit'; id?: string; title: string; date: string; s: number; e: number; track: string; allDay: boolean; note: string; key?: string };
 
 const lum = (h: string) => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
 const fgc = (c: string) => (lum(c) > 0.55 ? '#0b0d13' : '#fff');
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const addD = (s: string, n: number) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
 const wkStart = (s: string) => addD(s, -new Date(s + 'T00:00:00').getDay());
-const shortName = (k: string) => (k && TR[k as TrackKey] ? TR[k as TrackKey].n.split(/[·→]/)[0].trim() : 'Personal');
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const durLabel = (m: number) => (m >= 60 ? `${+(m / 60).toFixed(1)} hour${m === 60 ? '' : 's'}` : `${m} min`);
+const Clock = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
 
 function lanes(list: CalItem[]) {
   const timed = list.filter(x => x.s != null).sort((a, b) => a.s! - b.s! || b.dur - a.dur);
@@ -41,36 +38,26 @@ function lanes(list: CalItem[]) {
   return out;
 }
 
-function itemsForDay(ds: string, events: Ev[], fil: Fil): CalItem[] {
-  const wd = new Date(ds + 'T00:00:00').getDay(), a: CalItem[] = [];
-  if (fil.cls && wd <= 3 && ds >= TERM.start && ds <= TERM.end) SCH[wd].forEach(c => a.push({ k: 'cls', t: c[1], sub: c[2], detail: `${c[1]} — ${c[2]}. Repeats every week until ${TERM.end}.`, group: 'Classes', s: tmin(c24(c[0])), dur: 120, c: '#3b7dd8', day: ds }));
-  if (fil.stan) TASKS.filter(t => t.tr === 'stan' && t.d === ds).forEach(t => a.push({ k: 'stan', t: t.title.replace(/^(Deadline|Lecture): /, ''), sub: t.due ? 'Stanford deadline' : 'Stanford lecture', detail: t.due ? 'Official Stanford deadline. The study plan treats the lectures as self-paced through 24 Jan.' : 'Original Stanford lecture date. The evening study plan reschedules the lecture content.', group: 'Stanford', s: null, dur: 0, c: t.due ? '#d9534f' : '#5b4fc7', day: ds }));
-  if (fil.plan) planOn(ds).forEach((b: PlanBlock) => a.push({ k: 'plan', t: b.title, sub: shortName(b.track), detail: b.extra ? `${b.detail}\n\n${b.extra}` : b.detail, group: b.slot === 'assignment' ? 'Assignments' : b.slot === 'english' ? 'English' : shortName(b.track), s: b.start, dur: b.dur, c: TR[b.track].c, day: ds }));
-  if (fil.mine) events.filter(e => e.date === ds).forEach(e => a.push({ k: 'mine', t: e.title, sub: shortName(e.track), detail: '', group: shortName(e.track), s: e.time ? tmin(e.time) : null, dur: e.minutes || 60, c: TR[e.track as TrackKey]?.c || '#8b93a8', eid: e.id, ev: e, day: ds }));
-  return a;
-}
-
-export default function Calendar({ events, now, onAdd, onRemove, onUpdate }: {
-  events: Ev[]; now: Date;
+export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, onUpdate }: {
+  events: Ev[]; now: Date; S: Progress;
+  onToggle: (key: string, at?: { x: number; y: number; c: string }) => void;
   onAdd: (e: Omit<Ev, 'id'>) => Promise<unknown>;
   onRemove: (id: string) => Promise<unknown>;
   onUpdate: (id: string, p: Partial<Ev>) => Promise<unknown>;
 }) {
   const today = ymd(now);
-  const [view, setView] = useState<View>('week');
+  const [view, setView] = useState<View>('month');
   const [anchor, setAnchor] = useState(today);
   const [pop, setPop] = useState<Pop | null>(null);
   const [ghost, setGhost] = useState<{ d: string; top: number } | null>(null);
-  const [cals, setCals] = useState(false);
   const [fil, setFil] = useState<Fil>({ cls: true, stan: true, plan: true, mine: true });
-  const [chk, setChk] = useState<Record<string, boolean>>({});
   const mainRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const scRef = useRef<number | null>(null);
   const loadedChk = useRef(false);
 
   useLayoutEffect(() => {
-    if (!loadedChk.current) { loadedChk.current = true; try { setChk(JSON.parse(localStorage.getItem('atlas_chk') || '{}')); } catch { /* keep empty */ } if (innerWidth < 980) setView('day'); }
+    if (!loadedChk.current) { loadedChk.current = true; if (innerWidth < 980) setView('day'); }
     const g = gridRef.current;
     if (!g) return;
     if (scRef.current == null) scRef.current = Math.max(0, ((now.getHours() * 60 + now.getMinutes()) - H0 * 60 - 90) / 60 * HH);
@@ -79,11 +66,17 @@ export default function Calendar({ events, now, onAdd, onRemove, onUpdate }: {
 
   const remember = () => { if (gridRef.current) scRef.current = gridRef.current.scrollTop; };
   const go = (d: string, v?: View) => { remember(); setAnchor(d); if (v) setView(v); setPop(null); setGhost(null); };
-  const place = (ev: React.MouseEvent) => {
-    const r = mainRef.current!.getBoundingClientRect();
-    return { x: clamp(ev.clientX - r.left + 10, 10, Math.max(10, r.width - 340)), y: clamp(ev.clientY - r.top - 30, 56, Math.max(56, r.height - 420)) };
+  const isDone = (key?: string) => !!key && S[key] === 2;
+  const tick = (ev: React.MouseEvent, key: string, c: string) => { ev.stopPropagation(); remember(); onToggle(key, { x: ev.clientX, y: ev.clientY, c }); };
+  const newOn = (ev: React.MouseEvent, date: string) => {
+    ev.stopPropagation(); remember();
+    const s = date === today ? Math.min(23 * 60, (now.getHours() + 1) * 60) : 9 * 60;
+    setGhost(null); setAnchor(date);
+    setPop({ mode: 'new', title: '', date, s, e: s + 60, track: '', allDay: false, note: '' });
   };
-  const toggleChk = (k: string) => setChk(p => { const n = { ...p, [k]: !p[k] }; try { localStorage.setItem('atlas_chk', JSON.stringify(n)); } catch { /* ignore */ } return n; });
+  const newEvent = (ev: React.MouseEvent) => newOn(ev, anchor);
+  const close = () => { setPop(null); setGhost(null); };
+  const pick = (ds: string) => { remember(); setAnchor(ds); setPop(null); setGhost(null); };
 
   const d0 = new Date(anchor + 'T00:00:00'), y = d0.getFullYear(), mo = d0.getMonth();
   const wk = wkStart(anchor);
@@ -97,7 +90,6 @@ export default function Calendar({ events, now, onAdd, onRemove, onUpdate }: {
 
   const st0 = new Date(y, mo, 1 - new Date(y, mo, 1).getDay());
   const mini = Array.from({ length: 42 }, (_, i) => { const c = new Date(st0); c.setDate(st0.getDate() + i); return c; });
-  const todayItems = itemsForDay(today, events, fil).sort((a, b) => (a.s ?? 1e4) - (b.s ?? 1e4)).slice(0, 6);
   const totals = new Map<string, { m: number; c: string }>();
   span.forEach(ds => dayItems(ds).forEach(x => { if (x.s != null && x.dur) { const g = totals.get(x.group) || { m: 0, c: x.c }; g.m += x.dur; totals.set(x.group, g); } }));
   const bars = [...totals.entries()].sort((a, b) => b[1].m - a[1].m).slice(0, 4);
@@ -106,11 +98,10 @@ export default function Calendar({ events, now, onAdd, onRemove, onUpdate }: {
 
   const openItem = (ev: React.MouseEvent, x: CalItem) => {
     ev.stopPropagation(); remember();
-    const p = place(ev);
     if (x.k === 'mine' && x.ev) {
       const s = x.ev.time ? tmin(x.ev.time) : 9 * 60;
-      setPop({ mode: 'edit', id: x.eid, title: x.ev.title, date: x.ev.date, s, e: s + (x.ev.minutes || 60), track: x.ev.track || '', ...p });
-    } else setPop({ mode: 'view', title: x.t, sub: x.sub, detail: x.detail, date: x.day, s: x.s, e: x.s != null ? x.s + x.dur : null, c: x.c, ...p });
+      setPop({ mode: 'edit', id: x.eid, title: x.ev.title, date: x.ev.date, s, e: s + (x.ev.minutes || 60), track: x.ev.track || '', allDay: !x.ev.time, note: x.ev.note || '', key: x.key });
+    } else setPop({ mode: 'view', title: x.t, sub: x.sub, detail: x.detail, date: x.day, s: x.s, e: x.s != null ? x.s + x.dur : null, c: x.c, key: x.key, links: linkedTasks(x.key).map(t => t.title) });
     setGhost(null);
   };
 
@@ -119,7 +110,7 @@ export default function Calendar({ events, now, onAdd, onRemove, onUpdate }: {
     const titleText = pop.title.trim();
     if (!titleText) return;
     const minutes = Math.max(15, pop.e - pop.s);
-    const body = { title: titleText, date: pop.date, time: mfmt(pop.s), minutes, track: pop.track };
+    const body = { title: titleText, date: pop.date, time: pop.allDay ? '' : mfmt(pop.s), minutes: pop.allDay ? 0 : minutes, track: pop.track, note: pop.note.trim() };
     remember();
     if (pop.mode === 'new') await onAdd(body); else if (pop.id) await onUpdate(pop.id, body);
     setPop(null); setGhost(null);
@@ -129,62 +120,62 @@ export default function Calendar({ events, now, onAdd, onRemove, onUpdate }: {
   const nowM = now.getHours() * 60 + now.getMinutes();
   const tags = ['', ...(Object.keys(TR) as TrackKey[])];
 
+  const selItems = dayItems(anchor).slice().sort((a, b) => (a.s ?? -1) - (b.s ?? -1));
+  const groups: [string, CalItem[]][] = [];
+  selItems.forEach(x => { const h = x.s == null ? 'All day' : String(Math.floor(x.s / 60)).padStart(2, '0') + ':00'; const g = groups.find(q => q[0] === h); if (g) g[1].push(x); else groups.push([h, [x]]); });
+  const setStart = (v: number) => { if (!pop || pop.mode === 'view') return; const s0 = clamp(v, 0, 1425); setPop({ ...pop, s: s0, e: Math.min(1439, s0 + Math.max(15, pop.e - pop.s)) }); };
+  const setEnd = (v: number) => { if (!pop || pop.mode === 'view') return; setPop({ ...pop, e: clamp(v, pop.s + 15, 1439) }); };
+  const Step = ({ v, on }: { v: number; on: (v: number) => void }) => (
+    <div className="stp"><button type="button" aria-label="Earlier" onClick={() => on(v - 15)}>‹</button><input type="time" value={mfmt(v)} onChange={e => e.target.value && on(tmin(e.target.value))} /><button type="button" aria-label="Later" onClick={() => on(v + 15)}>›</button></div>
+  );
+  const longDate = (ds: string) => new Date(ds + 'T00:00:00').toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const popColor = pop ? (pop.mode === 'view' ? pop.c : pop.track ? TR[pop.track as TrackKey].c : '#8b93a8') : '';
+
   return (
     <section className="sec rv a">
-      <div className="c2">
-        <aside className="c2s">
-          <div className="c2c">
-            <div className="mh"><b style={{ fontWeight: 500 }}>{d0.toLocaleDateString('en', { month: 'long', year: 'numeric' })}</b>
-              <div><button className="cb" aria-label="Previous month" onClick={() => go(ymd(new Date(y, mo - 1, Math.min(d0.getDate(), 28))))}>‹</button><button className="cb" aria-label="Next month" onClick={() => go(ymd(new Date(y, mo + 1, Math.min(d0.getDate(), 28))))}>›</button></div>
+      <div className="c3">
+        <div className={`c3m ${view === 'week' ? 'week' : ''}`} ref={mainRef}>
+          <div className="c3t">
+            <div className="l">
+              <label className="c3sel"><select aria-label="Month" value={mo} onChange={e => go(ymd(new Date(y, +e.target.value, 1)))}>{MONTHS.map((m, i) => <option key={m} value={i}>{m}</option>)}</select></label>
+              <label className="c3sel"><select aria-label="Year" value={y} onChange={e => go(ymd(new Date(+e.target.value, mo, 1)))}>{[y - 1, y, y + 1].map(v => <option key={v} value={v}>{v}</option>)}</select></label>
+              {view !== 'month' && <span className="c3dl">{view === 'day' ? d0.toLocaleDateString('en', { weekday: 'long', day: 'numeric' }) : `Week of ${new Date(wk + 'T00:00:00').toLocaleDateString('en', { month: 'short', day: 'numeric' })}`}</span>}
             </div>
-            <div className="mg">
-              {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x, i) => <div key={x + i} className="w">{x}</div>)}
-              {mini.map(c => {
-                const ds = ymd(c), inW = view === 'week' ? wkStart(ds) === wk : view === 'day' ? ds === anchor : false;
-                const s = inW && (view === 'day' || c.getDay() === 0), e = inW && (view === 'day' || c.getDay() === 6);
-                return <button key={ds + c.getMonth()} className={`${c.getMonth() !== mo ? 'o' : ''} ${inW ? 'b' : ''} ${s ? 's' : ''} ${e ? 'e' : ''} ${ds === today ? 't' : ''} ${s || e ? 'x' : ''}`} onClick={() => go(ds, view === 'month' ? 'day' : undefined)}><i>{c.getDate()}</i></button>;
-              })}
+            <div className="r">
+              <div className="seg">{(['month', 'week', 'day'] as View[]).map(v => <button key={v} className={view === v ? 'on' : ''} onClick={() => { remember(); setView(v); setPop(null); setGhost(null); }}>{v[0].toUpperCase() + v.slice(1)}</button>)}</div>
+              <button className="c3b" onClick={() => go(today)}>Today</button>
+              <button className="c3add" onClick={newEvent}>+ New event</button>
+              <div className="c3nav"><button className="cb" aria-label="Previous" onClick={() => shift(-1)}>‹</button><button className="cb" aria-label="Next" onClick={() => shift(1)}>›</button></div>
             </div>
           </div>
-          <div className="c2c">
-            <h4>Upcoming events today<button onClick={() => go(today, 'day')}>View all</button></h4>
-            {todayItems.length ? todayItems.map(x => {
-              const k = `${x.day}|${x.t}|${x.s}`;
-              return <div key={k} className={`up ${chk[k] ? 'dn' : ''}`}><button className={`bx ${chk[k] ? 'on' : ''}`} aria-label="Done" onClick={() => toggleChk(k)}>{chk[k] ? '✓' : ''}</button><span className="nm">{x.t}</span><span className="tm">{x.s != null ? `${mfmt(x.s)} – ${mfmt(x.s + x.dur)}` : 'All day'}</span></div>;
-            }) : <div className="up" style={{ color: 'var(--mut)' }}>Nothing today</div>}
-          </div>
-          <div className="c2c">
-            <h4>Time breakdown<span style={{ color: 'var(--mut)', fontSize: 11, fontWeight: 400 }}>{view === 'month' ? 'this month' : view === 'week' ? 'this week' : 'this day'}</span></h4>
-            {bars.length ? bars.map(([k, v]) => <div key={k} className="bk"><span>{k.length > 9 ? k.slice(0, 8) + '…' : k}</span><i style={{ ['--c' as string]: v.c, width: Math.max(8, v.m / maxBar * 100) + '%' }} /><b>{(v.m / 60).toFixed(1)}h</b></div>) : <div className="bk">No timed events</div>}
-          </div>
-          <div className="c2c">
-            <h4>My calendars<button className="cb" aria-label="Toggle calendars" style={{ fontSize: 12 }} onClick={() => setCals(v => !v)}>{cals ? '⌃' : '⌄'}</button></h4>
-            {cals && <div className="mcal">{([['cls', 'Classes', '#3b7dd8'], ['stan', 'Stanford', '#d9534f'], ['plan', 'Study plan', '#22d3ee'], ['mine', 'My events', '#34d399']] as const).map(([k, l, c]) => <label key={k}><input type="checkbox" checked={fil[k]} onChange={e => setFil(p => ({ ...p, [k]: e.target.checked }))} /><i style={{ background: c }} />{l}</label>)}</div>}
-          </div>
-        </aside>
-        <div className={`c2m ${view === 'week' ? 'week' : ''}`} ref={mainRef}>
-          <div className="c2t">
-            <div className="l"><h2>{title}</h2><div><button className="cb" aria-label="Previous" onClick={() => shift(-1)}>‹</button><button className="cb" aria-label="Next" onClick={() => shift(1)}>›</button></div><button className="ib" onClick={() => go(today)}>Today</button></div>
-            <div className="seg">{(['month', 'week', 'day'] as View[]).map(v => <button key={v} className={view === v ? 'on' : ''} onClick={() => { remember(); setView(v); setPop(null); setGhost(null); }}>{v[0].toUpperCase() + v.slice(1)}</button>)}</div>
+          <div className="c3f">
+            {([['cls', 'Classes', TR.uni.c], ['stan', 'Stanford', TR.stan.c], ['plan', 'Study plan', TR.sys.c], ['mine', 'My events', '#8b93a8']] as const).map(([k, l, c]) => <button key={k} className={fil[k] ? 'on' : ''} style={{ ['--c' as string]: c }} onClick={() => setFil(p => ({ ...p, [k]: !p[k] }))}><i />{l}</button>)}
           </div>
           {view === 'month' ? (
-            <div className="mm">
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => <div key={d} className="mw">{d}</div>)}
-              {Array.from({ length: new Date(y, mo, 1).getDay() }, (_, i) => <div key={'e' + i} className="mc e" />)}
-              {span.map((ds, i) => {
-                const L = dayItems(ds);
-                return <button key={ds} className={`mc ${ds === today ? 'td' : ''}`} onClick={() => go(ds, 'day')}><span>{i + 1}</span>{L.slice(0, 3).map((x, k) => <i key={k} style={{ background: x.c, color: fgc(x.c) }}>{x.t}</i>)}{L.length > 3 && <em>+{L.length - 3} more</em>}</button>;
+            <div className="c3mm">
+              {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(d => <div key={d} className="w">{d}</div>)}
+              {mini.map(c => {
+                const ds = ymd(c), L = dayItems(ds);
+                return (
+                  <div key={ds} role="button" tabIndex={0} className={`c3d ${c.getMonth() !== mo ? 'o' : ''} ${ds === anchor ? 'sel' : ''} ${ds === today ? 'td' : ''}`} onClick={() => pick(ds)} onDoubleClick={ev => newOn(ev, ds)} onKeyDown={ev => { if (ev.key === 'Enter') pick(ds); }}>
+                    <span className="n">{c.getDate()}</span>
+                    <div className="its">
+                      {L.slice(0, 3).map(x => <button key={x.key} className={`it ${isDone(x.key) ? 'isdone' : ''}`} style={{ ['--c' as string]: x.c }} onClick={ev => openItem(ev, x)} onDoubleClick={ev => ev.stopPropagation()}>{x.t}</button>)}
+                      {L.length > 3 && <em>+{L.length - 3} more</em>}
+                    </div>
+                  </div>
+                );
               })}
             </div>
           ) : (
             <>
               <div className="chrow"><span className="gmt">GMT {tz >= 0 ? '+' : ''}{tz}</span><div className="dcs" style={{ gridTemplateColumns: cols }}>{days.map(ds => { const d = new Date(ds + 'T00:00:00'); return <button key={ds} className={`dc ${ds === anchor ? 'on' : ''} ${ds === today ? 'td' : ''}`} onClick={() => go(ds)}>{d.toLocaleDateString('en', { weekday: 'short' })} {d.getDate()}</button>; })}</div></div>
               {days.some(ds => dayItems(ds).some(x => x.s == null)) && (
-                <div className="ad"><span /><div style={{ gridTemplateColumns: cols }}>{days.map(ds => <div key={ds}>{dayItems(ds).filter(x => x.s == null).map(x => <i key={x.t} style={{ background: x.c, color: fgc(x.c), cursor: 'pointer' }} onClick={ev => openItem(ev, x)}>{x.t}</i>)}</div>)}</div></div>
+                <div className="ad"><span /><div style={{ gridTemplateColumns: cols }}>{days.map(ds => <div key={ds}>{dayItems(ds).filter(x => x.s == null).map(x => <i key={x.key} className={isDone(x.key) ? 'isdone' : ''} style={{ background: x.c, color: fgc(x.c), cursor: 'pointer' }} onClick={ev => openItem(ev, x)}>{isDone(x.key) && '✓ '}{x.t}</i>)}</div>)}</div></div>
               )}
               <div className="c2g" ref={gridRef} onScroll={remember}>
-                <div className="c2h">{Array.from({ length: H1 - H0 }, (_, i) => <span key={i} style={{ top: i * HH }}>{String(H0 + i).padStart(2, '0')}:00</span>)}</div>
-                <div className="c2cols" style={{ gridTemplateColumns: cols }}>
+                <div className="c2h" style={{ height: (H1 - H0) * HH }}>{Array.from({ length: H1 - H0 }, (_, i) => <span key={i} style={{ top: i * HH }}>{String(H0 + i).padStart(2, '0')}:00</span>)}</div>
+                <div className="c2cols" style={{ gridTemplateColumns: cols, height: (H1 - H0) * HH }}>
                   {days.map(ds => (
                     <div key={ds} className="c2col" onClick={ev => {
                       if ((ev.target as HTMLElement).closest('button')) return;
@@ -192,10 +183,11 @@ export default function Calendar({ events, now, onAdd, onRemove, onUpdate }: {
                       const m = H0 * 60 + Math.floor((ev.clientY - r.top) / HH * 2) * 30;
                       remember();
                       setGhost({ d: ds, top: (m - H0 * 60) / 60 * HH - HH / 2 });
-                      setPop({ mode: 'new', title: '', date: ds, s: m, e: m + 60, track: '', ...place(ev) });
+                      setPop({ mode: 'new', title: '', date: ds, s: m, e: m + 60, track: '', allDay: false, note: '' });
                     }}>
                       {lanes(dayItems(ds)).map((x, k) => (
-                        <button key={x.eid || x.t + x.s} className="ev2" style={{ top: Math.max(0, (x.s! - H0 * 60) / 60 * HH), height: Math.max(28, x.dur / 60 * HH - 2), left: `calc(${x.l / x.n * 100}% + 1px)`, width: `calc(${100 / x.n}% - 3px)`, background: x.c, color: fgc(x.c), animationDelay: k * 40 + 'ms' }} onClick={ev => openItem(ev, x)}>
+                        <button key={x.key} className={`ev2 ${isDone(x.key) ? 'isdone' : ''}`} style={{ top: Math.max(0, (x.s! - H0 * 60) / 60 * HH), height: Math.max(28, x.dur / 60 * HH - 2), left: `calc(${x.l / x.n * 100}% + 1px)`, width: `calc(${100 / x.n}% - 3px)`, background: x.c, color: fgc(x.c), animationDelay: k * 40 + 'ms' }} onClick={ev => openItem(ev, x)}>
+                          <i className="ck" role="checkbox" aria-checked={isDone(x.key)} aria-label="Mark as done" onClick={ev => tick(ev, x.key, x.c)}>{isDone(x.key) ? '✓' : ''}</i>
                           <b>{x.t}</b><span>{mfmt(x.s!)} – {mfmt(x.s! + x.dur)}</span>
                         </button>
                       ))}
@@ -207,32 +199,68 @@ export default function Calendar({ events, now, onAdd, onRemove, onUpdate }: {
               </div>
             </>
           )}
-          {pop && <div className="c2bg" onClick={() => { setPop(null); setGhost(null); }} />}
-          {pop && (
-            <div className="c2p" style={{ left: pop.x, top: pop.y }}>
-              {pop.mode === 'view' ? (
-                <>
-                  <div className="hd"><b className="tt2" style={{ padding: '4px 0' }}>{pop.title}</b></div>
-                  <div className="sub">{pop.sub}</div>
-                  <div className="ro">📅 {new Date(pop.date + 'T00:00:00').toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-                  {pop.s != null && pop.e != null && <div className="ro">🕐 {mfmt(pop.s)} – {mfmt(pop.e)}</div>}
-                  {pop.detail && <p className="detail" dir="auto">{pop.detail}</p>}
-                  <button className="sv" onClick={() => { setPop(null); setGhost(null); }}>Close</button>
-                </>
-              ) : (
-                <>
-                  <div className="hd"><input className="tt2" value={pop.title} placeholder="Event title" maxLength={80} autoFocus={pop.mode === 'new'} onChange={e => setPop({ ...pop, title: e.target.value })} /></div>
-                  <div className="rw"><input type="date" value={pop.date} onChange={e => setPop({ ...pop, date: e.target.value })} /></div>
-                  <div className="rw"><input type="time" value={mfmt(pop.s)} onChange={e => setPop({ ...pop, s: tmin(e.target.value || '09:00') })} /><input type="time" value={mfmt(pop.e)} onChange={e => setPop({ ...pop, e: tmin(e.target.value || '10:00') })} /></div>
-                  <div className="tg">{tags.map(k => <button key={k || 'personal'} className={pop.track === k ? 'on' : ''} style={{ ['--c' as string]: k ? TR[k as TrackKey].c : '#6b7280' }} onClick={() => setPop({ ...pop, track: k })}>{shortName(k)}</button>)}</div>
-                  <button className="sv" onClick={save}>{pop.mode === 'new' ? 'Add to calendar' : 'Save changes'}</button>
-                  {pop.mode === 'edit' && pop.id && <button className="dl2" onClick={async () => { const id = pop.id!; setPop(null); await onRemove(id); }}>Delete event</button>}
-                </>
-              )}
-            </div>
+        </div>
+        <aside className="c3s">
+          <div className="hd">
+            <div><h3>Scheduled</h3><small>{longDate(anchor)}</small></div>
+            <div className="nv"><button className="cb" aria-label="Previous day" onClick={() => go(addD(anchor, -1))}>‹</button><button className="cb" aria-label="Next day" onClick={() => go(addD(anchor, 1))}>›</button></div>
+          </div>
+          <div className="lst">
+            {groups.length ? groups.map(([h, L]) => (
+              <div key={h} className="grp">
+                <div className="hr">{h}</div>
+                {L.map(x => {
+                  const dn = isDone(x.key);
+                  return (
+                    <div key={x.key} role="button" tabIndex={0} className={`c3c ${dn ? 'isdone' : ''}`} style={{ ['--c' as string]: x.c }} onClick={ev => openItem(ev, x)} onKeyDown={ev => { if (ev.key === 'Enter') openItem(ev as unknown as React.MouseEvent, x); }}>
+                      <i className="cbar" />
+                      <div className="tp"><b dir="auto">{x.t}</b><button className="ck" aria-label={dn ? 'Mark as not done' : 'Mark as done'} onClick={ev => tick(ev, x.key, x.c)}>{dn ? '✓' : ''}</button></div>
+                      <p>{x.sub}</p>
+                      <div className="ft"><span><Clock />{x.s != null ? `${mfmt(x.s)} – ${mfmt(x.s + x.dur)}` : 'All day'}</span>{x.s != null && x.dur > 0 && <span>{durLabel(x.dur)}</span>}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            )) : <div className="emp">Nothing scheduled<button onClick={newEvent}>+ Add something</button></div>}
+          </div>
+          {bars.length > 0 && <div className="bks"><h4>Time breakdown<span>{view === 'month' ? 'this month' : view === 'week' ? 'this week' : 'this day'}</span></h4>{bars.map(([k, v]) => <div key={k} className="bk"><span>{k.length > 9 ? k.slice(0, 8) + '…' : k}</span><i style={{ ['--c' as string]: v.c, width: Math.max(8, v.m / maxBar * 100) + '%' }} /><b>{(v.m / 60).toFixed(1)}h</b></div>)}</div>}
+        </aside>
+      </div>
+      {pop && createPortal(<>
+      <div className="c3bg" onClick={close} />
+        <div className="c3p" role="dialog" aria-modal="true" style={{ ['--c' as string]: popColor }}>
+          {pop.mode === 'view' ? (
+            <>
+              <div className="hd"><b className="tt" dir="auto">{pop.title}</b><button className="x" aria-label="Close" onClick={close}>×</button></div>
+              {isDone(pop.key) && <div className="st">✓ Completed</div>}
+              <div className="fr"><label>Date</label><span>{longDate(pop.date)}</span></div>
+              <div className="fr"><label>Type</label><span className="chip"><i />{pop.sub}</span></div>
+              <div className="fr"><label>Hour</label><span>{pop.s != null && pop.e != null ? `${mfmt(pop.s)} – ${mfmt(pop.e)}` : 'All day'}</span></div>
+              {pop.detail && <p className="detail" dir="auto">{pop.detail}</p>}
+              {pop.links.length > 0 && <div className="lk"><small>Counts toward</small>{pop.links.map(l => <span key={l}>{l}</span>)}</div>}
+              <div className="act">
+                <button className={`dn2 ${isDone(pop.key) ? 'on' : ''}`} onClick={ev => tick(ev, pop.key, pop.c)}>{isDone(pop.key) ? '✓ Completed · Undo' : 'Mark as done'}</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="hd"><input className="tt" value={pop.title} placeholder="Event title" maxLength={80} autoFocus={pop.mode === 'new'} onChange={e => setPop({ ...pop, title: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') save(); }} /><button className="x" aria-label="Close" onClick={close}>×</button></div>
+              {pop.key && isDone(pop.key) && <div className="st">✓ Completed</div>}
+              <div className="fr"><label>Date</label><input type="date" value={pop.date} onChange={e => e.target.value && setPop({ ...pop, date: e.target.value })} /></div>
+              <div className="fr"><label>Type</label><div className="sel"><i /><select value={pop.track} onChange={e => setPop({ ...pop, track: e.target.value })}>{tags.map(k => <option key={k || 'personal'} value={k}>{k ? TR[k as TrackKey].n : 'Personal'}</option>)}</select></div></div>
+              <div className="fr"><label>Hour</label>{pop.allDay ? <span className="mut">All day</span> : <div className="hrs"><Step v={pop.s} on={setStart} /><span className="dash" /><Step v={pop.e} on={setEnd} /></div>}</div>
+              <div className="fr"><label /><label className="tog"><input type="checkbox" checked={pop.allDay} onChange={e => setPop({ ...pop, allDay: e.target.checked })} /><span />All day</label></div>
+              <div className="fr"><label>Note</label><input value={pop.note} placeholder="Add Note" maxLength={500} onChange={e => setPop({ ...pop, note: e.target.value })} /></div>
+              {pop.track && <div className="hint">Also added as a task in {TR[pop.track as TrackKey].n}. Marking it done counts toward that track.</div>}
+              <div className="act">
+                {pop.mode === 'edit' && pop.key && <button className={`dn2 ${isDone(pop.key) ? 'on' : ''}`} onClick={ev => tick(ev, pop.key!, popColor)}>{isDone(pop.key) ? '✓ Completed · Undo' : 'Mark as done'}</button>}
+                <button className="sv" disabled={!pop.title.trim()} onClick={save}>Save</button>
+              </div>
+              {pop.mode === 'edit' && pop.id && <button className="dl2" onClick={async () => { const id = pop.id!; setPop(null); await onRemove(id); }}>Delete event</button>}
+            </>
           )}
         </div>
-      </div>
+      </>, document.body)}
     </section>
   );
 }

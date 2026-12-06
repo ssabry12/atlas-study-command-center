@@ -7,7 +7,7 @@ export const TOOL_SCHEMAS = [
       title: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD' },
       time: { type: 'string', description: 'Start time HH:MM, 24h. Omit for all-day.' },
       minutes: { type: 'number', description: 'Duration in minutes' },
-      track: { type: 'string', enum: ['uni', 'stan', 'sys', 'c1', 'c2', 'lc'], description: 'Optional learning track' },
+      track: { type: 'string', enum: ['uni', 'stan', 'sys', 'c1', 'c2', 'lc', 'en'], description: 'Optional learning track. An event with a track is also added as a task of that track.' },
     }, required: ['title', 'date'] },
   },
   {

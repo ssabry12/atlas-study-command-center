@@ -9,6 +9,7 @@ const clean = (b: any) => ({
   time: b.time && TIME.test(b.time) ? b.time : '',
   minutes: Math.max(0, Math.min(1440, Number(b.minutes) || 0)),
   track: String(b.track ?? ''),
+  note: String(b.note ?? '').trim().slice(0, 500),
 });
 const fail = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
 
@@ -31,6 +32,7 @@ export async function PATCH(req: Request) {
     if (b.time !== undefined) patch.time = TIME.test(b.time) ? b.time : '';
     if (b.minutes !== undefined) patch.minutes = Math.max(0, Math.min(1440, Number(b.minutes) || 0));
     if (b.track !== undefined) patch.track = String(b.track);
+    if (b.note !== undefined) patch.note = String(b.note).trim().slice(0, 500);
     const r = await updateEvent(id, patch);
     return r ? NextResponse.json(r) : fail('not found', 404);
   } catch (e: any) { return fail(e.message, 500); }

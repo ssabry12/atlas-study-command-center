@@ -2,7 +2,7 @@ import { TASKS, TR, SCH, DAYS, TERM, G_OPEN, Task, TrackKey } from './data';
 import { planOn } from './plan';
 
 export type Progress = Record<string, number>;
-export interface Ev { id: string; title: string; date: string; time: string; minutes: number; track: string }
+export interface Ev { id: string; title: string; date: string; time: string; minutes: number; track: string; note?: string }
 export interface Item { t: string; s: string; time: string; c: string; eid?: string }
 
 export const val = (S: Progress, t: Task) => S[t.id] || 0;
