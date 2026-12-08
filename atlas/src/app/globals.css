@@ -476,3 +476,35 @@ details .rows{border:0;border-top:1px solid var(--line);border-radius:0}
 @media(max-width:900px){.track-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.track-detail-overview{grid-template-columns:95px minmax(160px,1fr)}.track-detail-focus{grid-column:1/-1;padding:12px 0 0;border-top:1px solid var(--line);border-left:0}.track-kanban{grid-template-columns:1fr}}
 @media(max-width:620px){.track-explorer{gap:27px}.track-intro,.track-section-heading{align-items:flex-start;flex-direction:column}.track-section-heading>span{margin-top:-12px}.track-stats{gap:8px}.track-stat{min-height:72px;gap:10px;padding:11px}.track-stat-icon{width:31px;height:31px}.track-stat b{font-size:19px}.track-stat div>span{font-size:9px}.track-orbit-wrap{height:320px}.track-orbit-caption{align-items:flex-start;flex-direction:column;gap:4px}.track-detail{padding:14px}.track-detail-overview{grid-template-columns:78px 1fr;gap:12px;padding:12px}.track-large-ring{width:72px;height:72px}.track-large-ring b{font-size:16px}.track-detail-metrics{gap:5px}.track-detail-metric small{font-size:8px}.track-work-actions{align-items:stretch}.track-search{max-width:none;flex-basis:100%}.track-view-switch{margin-left:auto}.track-filters{width:100%}.track-filters button{padding:6px 8px;font-size:9px}.track-module-summary{gap:7px;padding:10px}.track-module-bar{width:42px}.track-task{flex-wrap:wrap}.track-task-copy{min-width:calc(100% - 35px)}}
 @media(prefers-reduced-motion:reduce){.track-path-card,.track-task[data-status="2"]{animation:none}.track-path-card,.track-path-card:before,.track-card-open i,.track-module-chevron,.track-module-bar i{transition:none}}
+.sync-bar{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:40px;font-size:12px;color:var(--mut)}
+.sync-pill{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:99px;padding:5px 12px;color:var(--ink);font-size:12px;transition:.15s}
+.sync-pill:hover{border-color:rgba(255,255,255,.28)}
+.sync-pill i{width:7px;height:7px;border-radius:50%;background:#34d399}
+.sync-pill.is-syncing i{background:#3b82f6;animation:pulseDot 1s infinite}
+.sync-pill.is-offline i,.sync-pill.is-signed_out i{background:#f59e0b}
+.sync-pill.is-error i{background:#f43f5e}
+@keyframes pulseDot{50%{opacity:.35}}
+.cloud-banner{cursor:pointer;border-color:rgba(245,158,11,.35);background:linear-gradient(120deg,rgba(245,158,11,.14),rgba(59,130,246,.08))}
+.cloud-banner .go{margin-left:auto;color:var(--ink);font-weight:500}
+.cloud-modal{width:min(420px,calc(100vw - 24px))}
+.cloud-form,.cloud-account{display:grid;gap:12px}
+.cloud-tabs{width:100%}
+.cloud-tabs button{flex:1}
+.cloud-desc{margin:0;font-size:12.5px;color:var(--mut);line-height:1.5}
+.cloud-field{display:grid;gap:5px;font-size:12px;color:var(--mut)}
+.cloud-primary{background:#3b82f6;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:600;margin-top:4px}
+.cloud-primary:disabled{opacity:.55;cursor:not-allowed}
+.cloud-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.cloud-row span{color:var(--mut)}
+.cloud-badge{font-size:12px;font-weight:500}
+.cloud-badge.is-saved{color:#34d399}
+.cloud-badge.is-syncing{color:#93c5fd}
+.cloud-badge.is-offline{color:#fbbf24}
+.cloud-badge.is-error{color:#fb7185}
+.cloud-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px}
+.cloud-btn{display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:12px;color:var(--ink);cursor:pointer;text-align:center}
+.cloud-btn:hover{border-color:rgba(255,255,255,.28)}
+.cloud-upload input{display:none}
+.cloud-msg{margin:0;padding:8px 10px;border-radius:9px;font-size:12px;line-height:1.45}
+.cloud-msg.ok{background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.35);color:#6ee7b7}
+.cloud-msg.err{background:rgba(244,63,94,.12);border:1px solid rgba(244,63,94,.35);color:#fda4af}
