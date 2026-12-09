@@ -29,6 +29,7 @@ export function itemsFor(ds: string, events: Ev[]): Item[] {
   const d = parseDay(ds), wd = d.getDay(), a: Item[] = [];
   if (wd <= 3 && ds >= TERM.start && ds <= TERM.end) SCH[wd].forEach(c => a.push({ t: c[1], s: c[2], time: c24(c[0]), c: TR.uni.c }));
   TASKS.filter(t => t.tr === 'stan' && t.d === ds).forEach(t => a.push({ t: t.title.replace(/^(Deadline|Lecture): /, ''), s: t.due ? 'Stanford deadline' : 'Stanford lecture', time: '', c: TR.stan.c }));
+  TASKS.filter(t => t.tr !== 'stan' && !t.id.startsWith('ev|') && t.d === ds).forEach(t => a.push({ t: t.title, s: t.note || TR[t.tr].n, time: t.time || '', c: TR[t.tr].c }));
   planOn(ds).forEach(b => a.push({ t: b.title, s: b.detail, time: mfmt(b.start), c: TR[b.track].c }));
   events.filter(e => e.date === ds).forEach(e => {
     const k = e.track as TrackKey;

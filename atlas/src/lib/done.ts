@@ -98,23 +98,62 @@ for (let d = new Date(TERM.start + 'T00:00:00'); d <= new Date(TERM.end + 'T00:0
 
 export const linkedTasks = (key: string) => (LINKS.get(key) || []).map(id => TASKS.find(t => t.id === id)!).filter(Boolean);
 
-/**
- * Toggle a calendar mark. Plan blocks and classes also update their linked tasks:
- * every block done → task done, some → in progress, none → the status it had before the calendar touched it.
- */
-export function toggleDone(S: Progress, key: string): { next: Progress; done: boolean; completed: string[] } {
-  const next = { ...S }, done = next[key] !== 2, completed: string[] = [];
-  if (done) next[key] = 2; else delete next[key];
-  for (const id of LINKS.get(key) || []) {
-    const keys = BLOCKS.get(id)!, n = keys.filter(k => next[k] === 2).length, cur = next[id] || 0;
-    if (n && !(prevKey(id) in next)) next[prevKey(id)] = cur;
-    let v = n === keys.length ? 2 : n ? 1 : (next[prevKey(id)] ?? cur);
-    if (done) v = Math.max(v, cur);
-    if (!n) delete next[prevKey(id)];
-    if (v) next[id] = v; else delete next[id];
-    if (v === 2 && cur !== 2) completed.push(id);
+export const calendarItemStatus = (S: Progress, key: string) => {
+  if (Object.prototype.hasOwnProperty.call(S, key)) return S[key] || 0;
+  const ids = LINKS.get(key);
+  if (!ids?.length) return 0;
+  return ids.every(id => S[id] === 2) ? 2 : ids.some(id => (S[id] || 0) > 0) ? 1 : 0;
+};
+
+export const isCalendarItemDone = (S: Progress, key: string) => calendarItemStatus(S, key) === 2;
+
+/** Keep calendar blocks aligned when a task changes in its track. */
+export function setTaskStatus(S: Progress, task: Task, status: number): Progress {
+  const next = { ...S, [task.id]: status };
+  const keys = BLOCKS.get(task.id) || [];
+  keys.forEach(key => {
+    const ids = LINKS.get(key) || [];
+    next[key] = ids.every(id => next[id] === 2) ? 2 : ids.some(id => (next[id] || 0) > 0) ? 1 : 0;
+  });
+  delete next[prevKey(task.id)];
+  return next;
+}
+
+/** Cycle a calendar item through not started, in progress, and done. */
+export function cycleCalendarStatus(S: Progress, key: string): { next: Progress; status: number; completed: string[] } {
+  const currentStatus = calendarItemStatus(S, key);
+  const status = (currentStatus + 1) % 3;
+  const next = { ...S };
+  const linked = LINKS.get(key) || [];
+  const completed: string[] = [];
+
+  if (!linked.length) {
+    if (status) next[key] = status;
+    else delete next[key];
+    return { next, status, completed };
   }
-  return { next, done, completed };
+
+  linked.forEach(id => {
+    (BLOCKS.get(id) || []).forEach(block => {
+      if (!Object.prototype.hasOwnProperty.call(next, block)) next[block] = calendarItemStatus(S, block);
+    });
+  });
+  next[key] = status;
+
+  linked.forEach(id => {
+    const blocks = BLOCKS.get(id) || [];
+    const activeCount = blocks.filter(block => next[block] > 0).length;
+    const doneCount = blocks.filter(block => next[block] === 2).length;
+    const current = S[id] || 0;
+    if (activeCount && !Object.prototype.hasOwnProperty.call(next, prevKey(id))) next[prevKey(id)] = current;
+    const previous = next[prevKey(id)];
+    const value = doneCount === blocks.length ? 2 : activeCount ? 1 : (previous ?? current);
+    next[id] = value;
+    if (!activeCount) delete next[prevKey(id)];
+    if (value === 2 && current !== 2) completed.push(id);
+  });
+
+  return { next, status, completed };
 }
 
 // Days with at least one completion, for the streak. Stored as 'day|YYYY-MM-DD' = 2 so it syncs with progress.

@@ -4,7 +4,7 @@ import DayRing3D from './DayRing3D';
 import { TR, Task, TrackKey } from '@/lib/data';
 import { Ev, Progress, mfmt, nextTask, pad, pct, plan, val, whenLabel, leftLabel, ymd } from '@/lib/logic';
 import { ALL, CalItem, itemsForDay } from '@/lib/day';
-import { streak } from '@/lib/done';
+import { calendarItemStatus, isCalendarItemDone, streak } from '@/lib/done';
 
 const NAME = 'Sabry';
 type At = { x: number; y: number; c: string };
@@ -55,7 +55,9 @@ export default function Today({ S, events, onToggle, onTaskDone, onPick, onBrief
   useEffect(() => setReady(true), []);
   const ds = ymd(now), nowMin = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
   const items = itemsForDay(ds, events, ALL).sort((a, b) => (a.s ?? -1) - (b.s ?? -1));
-  const isDone = (k: string) => S[k] === 2;
+  const isDone = (k: string) => isCalendarItemDone(S, k);
+  const itemStatus = (k: string) => calendarItemStatus(S, k);
+  const nextStatusLabel = (status: number) => status === 0 ? 'Set in progress' : status === 1 ? 'Set done' : 'Set not started';
   const timed = items.filter(x => x.s != null) as (CalItem & { s: number })[];
   const cur = timed.find(x => x.s <= nowMin && nowMin < x.s + x.dur);
   const nxt = timed.find(x => x.s > nowMin);
@@ -101,7 +103,7 @@ export default function Today({ S, events, onToggle, onTaskDone, onPick, onBrief
           <div className="t3card t3nn rv a" style={{ animationDelay: '140ms' }}>
             {cur ? (() => { const p = (nowMin - cur.s) / cur.dur * 100; return (
               <div className="now" style={{ ['--c' as string]: cur.c }}>
-                <div className="hd"><small><i className="live" />Now</small>{!isDone(cur.key) && <button className="t3ck" aria-label="Mark as done" onClick={e => onToggle(cur.key, at(e, cur.c))} />}</div>
+                <div className="hd"><small><i className="live" />Now</small><button className={`t3ck s${itemStatus(cur.key)}`} aria-label={`${nextStatusLabel(itemStatus(cur.key))}: ${cur.t}`} onClick={e => onToggle(cur.key, at(e, cur.c))}>{itemStatus(cur.key) === 2 ? '✓' : itemStatus(cur.key) === 1 ? '◐' : ''}</button></div>
                 <b dir="auto">{cur.t}</b><span>{cur.sub}</span>
                 <div className="pb"><i style={{ width: p + '%' }} /></div>
                 <div className="mt"><span>{mfmt(cur.s)} – {mfmt(cur.s + cur.dur)}</span><span>ends in <Flip text={cd((cur.s + cur.dur - nowMin) * 60000)} /></span></div>
@@ -130,11 +132,11 @@ export default function Today({ S, events, onToggle, onTaskDone, onPick, onBrief
             return (
               <div key={x.key}>
                 {i === nowIdx && <div className="nowl"><span>{time}</span></div>}
-                <div id={'tl-' + x.key} className={`r ${past ? 'past' : ''} ${dn ? 'isdone' : ''} ${live ? 'live' : ''} ${hi === x.key ? 'hi' : ''}`} style={{ ['--c' as string]: x.c }}>
+                <div id={'tl-' + x.key} className={`r s${itemStatus(x.key)} ${past ? 'past' : ''} ${dn ? 'isdone' : ''} ${live ? 'live' : ''} ${hi === x.key ? 'hi' : ''}`} style={{ ['--c' as string]: x.c }}>
                   <span className="tm">{x.s != null ? mfmt(x.s) : 'All day'}</span>
                   <span className="dt" />
                   <div className="bd"><b dir="auto">{x.t}</b><small>{x.sub}{x.s != null ? ` · ${x.dur >= 60 ? +(x.dur / 60).toFixed(1) + 'h' : x.dur + 'm'}` : ''}</small>{live && <div className="pb"><i style={{ width: (nowMin - x.s!) / x.dur * 100 + '%' }} /></div>}</div>
-                  <button className="t3ck" aria-label={dn ? 'Mark as not done' : 'Mark as done'} onClick={e => onToggle(x.key, at(e, x.c))}>{dn ? '✓' : ''}</button>
+                  <button className={`t3ck s${itemStatus(x.key)}`} aria-label={`${nextStatusLabel(itemStatus(x.key))}: ${x.t}`} onClick={e => onToggle(x.key, at(e, x.c))}>{itemStatus(x.key) === 2 ? '✓' : itemStatus(x.key) === 1 ? '◐' : ''}</button>
                 </div>
               </div>
             );

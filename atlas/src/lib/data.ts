@@ -2,8 +2,8 @@
 // Static curriculum data. Edit freely: add tasks, tracks, classes.
 // Task ids are "<track>|<title>", so renaming a task resets its progress.
 // ──────────────────────────────────────────────────────────────
-export type TrackKey = 'uni' | 'stan' | 'sys' | 'c1' | 'c2' | 'lc' | 'en';
-export interface Task { id: string; tr: TrackKey; title: string; g?: string; d?: string; due?: boolean; now?: boolean; note?: string }
+export type TrackKey = 'uni' | 'stan' | 'sys' | 'c1' | 'c2' | 'lc' | 'en' | 'events';
+export interface Task { id: string; tr: TrackKey; title: string; g?: string; d?: string; due?: boolean; now?: boolean; note?: string; details?: string; time?: string; minutes?: number }
 
 export const TR: Record<TrackKey, { n: string; c: string; d: string }> = {
   uni: { n: 'University', c: '#e2e8f0', d: 'Fall 2026 term · 6 courses' },
@@ -13,6 +13,7 @@ export const TR: Record<TrackKey, { n: string; c: string; d: string }> = {
   c2: { n: 'Agentic AI Security', c: '#a78bfa', d: 'Coursera · LearningMate · 10 courses · ~26 hours' },
   lc: { n: 'LangChain → LangGraph', c: '#34d399', d: 'AI Engineering Mastery' },
   en: { n: 'Learn English: Beginning Grammar Specialization', c: '#d4a373', d: 'Coursera · UC Irvine · Beginner · 4 weeks · 10 hrs/week' },
+  events: { n: 'Hackathons & Events', c: '#818cf8', d: 'Competitions · Hackathons · Event dates and project briefs' },
 };
 
 /** University term window: classes in SCH repeat weekly inside this range. */
@@ -176,6 +177,53 @@ const EN3 = 'Course 3 · Simple Past Tense';
   'Simple Past Irregular Verbs — Practice Assignment',
   'Simple Past with Regular & Irregular Verbs — Graded Assignment',
 ].forEach(t => add('en', t, { g: EN3 }));
+
+const ORYNTIQ_BRIEF = [
+  '1. The problem',
+  'Egyptian students and graduates spend hours every day searching for jobs on LinkedIn, Wuzzuf, and Mostaql, while still not knowing which skills they actually need to become job-ready.',
+  '',
+  '2. The solution — ORYNTIQ',
+  'An AI Career Agent platform with a team of Profile, Matching, Gap, and Application agents working for each user 24/7. It reads a CV, discovers opportunities from permitted sources, ranks them with an explainable Match Score, identifies skill gaps and suggests mini-projects to close them, then generates a tailored CV and cover letter. The user approves every application before anything is sent.',
+  '',
+  '3. The wedge — Skill Gap → Proof → Apply',
+  'ORYNTIQ is not another job board. It analyzes the market, identifies what a candidate is missing, suggests a mini-project as portfolio proof, and then helps the candidate apply with a CV grounded in that proof. Its Local Opportunity Graph also covers hackathons, ITIDA gigs, and student clubs—opportunities that global tools often miss.',
+  '',
+  '4. Stack and architecture',
+  'Next.js + FastAPI + n8n for orchestration + Google ADK for agents + Supabase (Postgres + pgvector). Matching is hybrid: hard filters → embeddings → an LLM for explanations only, keeping costs low and avoiding hallucinated matches.',
+  '',
+  '5. Moat and business model',
+  'The compounding moat is outcome data: tracking every application and its result over time to learn which CVs succeed in Egypt. The model is Free → Pro (EGP 99/month for students) → B2B for universities (a dashboard showing what students are missing) → B2B for companies (pre-screened candidates with verified Skill Passports).',
+  '',
+  '“We don’t help you find jobs. We make you hireable, then we get you hired.”',
+].join('\n\n');
+
+add('events', 'Entrepreneurship Hackathon — Creativa Zagazig', {
+  g: 'Creativa Zagazig · Event details',
+  note: 'Accepted · December 2026 · Zagazig. Venue details were not provided.',
+});
+add('events', 'Confirm attendance — December 9, 12 & 13', {
+  g: 'Creativa Zagazig · Event details',
+  note: 'Attendance confirmation requested for these dates, 10:00 AM–6:00 PM. Confirmation has not been recorded.',
+});
+[
+  { title: 'Session — December 9', date: '2026-12-09', note: '10:00 AM–6:00 PM', time: '10:00', minutes: 480 },
+  { title: 'Session — December 12', date: '2026-12-12', note: '10:00 AM–6:00 PM', time: '10:00', minutes: 480 },
+  { title: 'Session — December 13', date: '2026-12-13', note: '10:00 AM–6:00 PM', time: '10:00', minutes: 480 },
+  { title: 'Session — December 19', date: '2026-12-19', note: 'Time not provided; confirm with the organizer.', time: '', minutes: 0 },
+  { title: 'Session — December 20', date: '2026-12-20', note: 'Time not provided; confirm with the organizer.', time: '', minutes: 0 },
+  { title: 'Session — December 23', date: '2026-12-23', note: 'Time not provided; confirm with the organizer.', time: '', minutes: 0 },
+].forEach(({ title, date, note, time, minutes }) => add('events', title, {
+  g: 'Creativa Zagazig · Schedule',
+  d: date,
+  note,
+  time,
+  minutes,
+}));
+add('events', 'ORYNTIQ — AI Career Agent', {
+  g: 'Project concept · ORYNTIQ',
+  note: 'Hackathon project brief · Expand to read.',
+  details: ORYNTIQ_BRIEF,
+});
 
 const BASE_COUNT = TASKS.length;
 /** Calendar events with a track become tasks of that track (id "ev|<eventId>"). Rebuilt in place whenever the events change. */

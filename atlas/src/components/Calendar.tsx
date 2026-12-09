@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { TASKS, TERM, TR, SCH, TrackKey } from '@/lib/data';
 import { Ev, Progress, c24, mfmt, tmin, ymd } from '@/lib/logic';
-import { linkedTasks } from '@/lib/done';
+import { calendarItemStatus, linkedTasks } from '@/lib/done';
 import { CalItem, Fil, itemsForDay, shortName } from '@/lib/day';
 
-/** Week / day / month calendar from Command Center.html, fed by classes, Stanford dates, the study plan, and your own events. */
+/** Week / day / month calendar fed by classes, track dates, study plan, and personal events. */
 const HH = 64, H0 = 0, H1 = 24;
 type View = 'month' | 'week' | 'day';
 type Pop =
@@ -50,7 +50,7 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
   const [anchor, setAnchor] = useState(today);
   const [pop, setPop] = useState<Pop | null>(null);
   const [ghost, setGhost] = useState<{ d: string; top: number } | null>(null);
-  const [fil, setFil] = useState<Fil>({ cls: true, stan: true, plan: true, mine: true });
+  const [fil, setFil] = useState<Fil>({ cls: true, stan: true, plan: true, mine: true, tracks: true });
   const mainRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const scRef = useRef<number | null>(null);
@@ -66,7 +66,9 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
 
   const remember = () => { if (gridRef.current) scRef.current = gridRef.current.scrollTop; };
   const go = (d: string, v?: View) => { remember(); setAnchor(d); if (v) setView(v); setPop(null); setGhost(null); };
-  const isDone = (key?: string) => !!key && S[key] === 2;
+  const statusOf = (key?: string) => key ? calendarItemStatus(S, key) : 0;
+  const isDone = (key?: string) => statusOf(key) === 2;
+  const nextStatusLabel = (status: number) => status === 0 ? 'Set in progress' : status === 1 ? 'Set done' : 'Set not started';
   const tick = (ev: React.MouseEvent, key: string, c: string) => { ev.stopPropagation(); remember(); onToggle(key, { x: ev.clientX, y: ev.clientY, c }); };
   const newOn = (ev: React.MouseEvent, date: string) => {
     ev.stopPropagation(); remember();
@@ -149,7 +151,7 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
             </div>
           </div>
           <div className="c3f">
-            {([['cls', 'Classes', TR.uni.c], ['stan', 'Stanford', TR.stan.c], ['plan', 'Study plan', TR.sys.c], ['mine', 'My events', '#8b93a8']] as const).map(([k, l, c]) => <button key={k} className={fil[k] ? 'on' : ''} style={{ ['--c' as string]: c }} onClick={() => setFil(p => ({ ...p, [k]: !p[k] }))}><i />{l}</button>)}
+            {([['cls', 'Classes', TR.uni.c], ['stan', 'Stanford', TR.stan.c], ['plan', 'Study plan', TR.sys.c], ['mine', 'My events', '#8b93a8'], ['tracks', 'Track dates', TR.events.c]] as const).map(([k, l, c]) => <button key={k} className={fil[k] ? 'on' : ''} style={{ ['--c' as string]: c }} onClick={() => setFil(p => ({ ...p, [k]: !p[k] }))}><i />{l}</button>)}
           </div>
           {view === 'month' ? (
             <div className="c3mm">
@@ -160,7 +162,7 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
                   <div key={ds} role="button" tabIndex={0} className={`c3d ${c.getMonth() !== mo ? 'o' : ''} ${ds === anchor ? 'sel' : ''} ${ds === today ? 'td' : ''}`} onClick={() => pick(ds)} onDoubleClick={ev => newOn(ev, ds)} onKeyDown={ev => { if (ev.key === 'Enter') pick(ds); }}>
                     <span className="n">{c.getDate()}</span>
                     <div className="its">
-                      {L.slice(0, 3).map(x => <button key={x.key} className={`it ${isDone(x.key) ? 'isdone' : ''}`} style={{ ['--c' as string]: x.c }} onClick={ev => openItem(ev, x)} onDoubleClick={ev => ev.stopPropagation()}>{x.t}</button>)}
+                      {L.slice(0, 3).map(x => <button key={x.key} className={`it s${statusOf(x.key)} ${isDone(x.key) ? 'isdone' : ''}`} style={{ ['--c' as string]: x.c }} onClick={ev => openItem(ev, x)} onDoubleClick={ev => ev.stopPropagation()}>{x.t}</button>)}
                       {L.length > 3 && <em>+{L.length - 3} more</em>}
                     </div>
                   </div>
@@ -171,7 +173,7 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
             <>
               <div className="chrow"><span className="gmt">GMT {tz >= 0 ? '+' : ''}{tz}</span><div className="dcs" style={{ gridTemplateColumns: cols }}>{days.map(ds => { const d = new Date(ds + 'T00:00:00'); return <button key={ds} className={`dc ${ds === anchor ? 'on' : ''} ${ds === today ? 'td' : ''}`} onClick={() => go(ds)}>{d.toLocaleDateString('en', { weekday: 'short' })} {d.getDate()}</button>; })}</div></div>
               {days.some(ds => dayItems(ds).some(x => x.s == null)) && (
-                <div className="ad"><span /><div style={{ gridTemplateColumns: cols }}>{days.map(ds => <div key={ds}>{dayItems(ds).filter(x => x.s == null).map(x => <i key={x.key} className={isDone(x.key) ? 'isdone' : ''} style={{ background: x.c, color: fgc(x.c), cursor: 'pointer' }} onClick={ev => openItem(ev, x)}>{isDone(x.key) && '✓ '}{x.t}</i>)}</div>)}</div></div>
+                <div className="ad"><span /><div style={{ gridTemplateColumns: cols }}>{days.map(ds => <div key={ds}>{dayItems(ds).filter(x => x.s == null).map(x => { const status = statusOf(x.key); return <i key={x.key} className={`s${status} ${status === 2 ? 'isdone' : ''}`} style={{ background: x.c, color: fgc(x.c), cursor: 'pointer' }} onClick={ev => openItem(ev, x)}>{status === 2 ? '✓ ' : status === 1 ? '◐ ' : ''}{x.t}</i>; })}</div>)}</div></div>
               )}
               <div className="c2g" ref={gridRef} onScroll={remember}>
                 <div className="c2h" style={{ height: (H1 - H0) * HH }}>{Array.from({ length: H1 - H0 }, (_, i) => <span key={i} style={{ top: i * HH }}>{String(H0 + i).padStart(2, '0')}:00</span>)}</div>
@@ -186,8 +188,8 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
                       setPop({ mode: 'new', title: '', date: ds, s: m, e: m + 60, track: '', allDay: false, note: '' });
                     }}>
                       {lanes(dayItems(ds)).map((x, k) => (
-                        <button key={x.key} className={`ev2 ${isDone(x.key) ? 'isdone' : ''}`} style={{ top: Math.max(0, (x.s! - H0 * 60) / 60 * HH), height: Math.max(28, x.dur / 60 * HH - 2), left: `calc(${x.l / x.n * 100}% + 1px)`, width: `calc(${100 / x.n}% - 3px)`, background: x.c, color: fgc(x.c), animationDelay: k * 40 + 'ms' }} onClick={ev => openItem(ev, x)}>
-                          <i className="ck" role="checkbox" aria-checked={isDone(x.key)} aria-label="Mark as done" onClick={ev => tick(ev, x.key, x.c)}>{isDone(x.key) ? '✓' : ''}</i>
+                        <button key={x.key} className={`ev2 s${statusOf(x.key)} ${isDone(x.key) ? 'isdone' : ''}`} style={{ top: Math.max(0, (x.s! - H0 * 60) / 60 * HH), height: Math.max(28, x.dur / 60 * HH - 2), left: `calc(${x.l / x.n * 100}% + 1px)`, width: `calc(${100 / x.n}% - 3px)`, background: x.c, color: fgc(x.c), animationDelay: k * 40 + 'ms' }} onClick={ev => openItem(ev, x)}>
+                          <i className="ck" role="checkbox" aria-checked={statusOf(x.key) === 1 ? 'mixed' : isDone(x.key)} aria-label={nextStatusLabel(statusOf(x.key))} onClick={ev => tick(ev, x.key, x.c)}>{statusOf(x.key) === 2 ? '✓' : statusOf(x.key) === 1 ? '◐' : ''}</i>
                           <b>{x.t}</b><span>{mfmt(x.s!)} – {mfmt(x.s! + x.dur)}</span>
                         </button>
                       ))}
@@ -210,11 +212,11 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
               <div key={h} className="grp">
                 <div className="hr">{h}</div>
                 {L.map(x => {
-                  const dn = isDone(x.key);
+                  const status = statusOf(x.key), dn = status === 2;
                   return (
-                    <div key={x.key} role="button" tabIndex={0} className={`c3c ${dn ? 'isdone' : ''}`} style={{ ['--c' as string]: x.c }} onClick={ev => openItem(ev, x)} onKeyDown={ev => { if (ev.key === 'Enter') openItem(ev as unknown as React.MouseEvent, x); }}>
+                    <div key={x.key} role="button" tabIndex={0} className={`c3c s${status} ${dn ? 'isdone' : ''}`} style={{ ['--c' as string]: x.c }} onClick={ev => openItem(ev, x)} onKeyDown={ev => { if (ev.key === 'Enter') openItem(ev as unknown as React.MouseEvent, x); }}>
                       <i className="cbar" />
-                      <div className="tp"><b dir="auto">{x.t}</b><button className="ck" aria-label={dn ? 'Mark as not done' : 'Mark as done'} onClick={ev => tick(ev, x.key, x.c)}>{dn ? '✓' : ''}</button></div>
+                      <div className="tp"><b dir="auto">{x.t}</b><button className="ck" aria-label={`${nextStatusLabel(status)}: ${x.t}`} onClick={ev => tick(ev, x.key, x.c)}>{status === 2 ? '✓' : status === 1 ? '◐' : ''}</button></div>
                       <p>{x.sub}</p>
                       <div className="ft"><span><Clock />{x.s != null ? `${mfmt(x.s)} – ${mfmt(x.s + x.dur)}` : 'All day'}</span>{x.s != null && x.dur > 0 && <span>{durLabel(x.dur)}</span>}</div>
                     </div>
@@ -232,20 +234,20 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
           {pop.mode === 'view' ? (
             <>
               <div className="hd"><b className="tt" dir="auto">{pop.title}</b><button className="x" aria-label="Close" onClick={close}>×</button></div>
-              {isDone(pop.key) && <div className="st">✓ Completed</div>}
+              {statusOf(pop.key) > 0 && <div className={`st s${statusOf(pop.key)}`}>{statusOf(pop.key) === 2 ? '✓ Done' : '◐ In progress'}</div>}
               <div className="fr"><label>Date</label><span>{longDate(pop.date)}</span></div>
               <div className="fr"><label>Type</label><span className="chip"><i />{pop.sub}</span></div>
               <div className="fr"><label>Hour</label><span>{pop.s != null && pop.e != null ? `${mfmt(pop.s)} – ${mfmt(pop.e)}` : 'All day'}</span></div>
               {pop.detail && <p className="detail" dir="auto">{pop.detail}</p>}
               {pop.links.length > 0 && <div className="lk"><small>Counts toward</small>{pop.links.map(l => <span key={l}>{l}</span>)}</div>}
               <div className="act">
-                <button className={`dn2 ${isDone(pop.key) ? 'on' : ''}`} onClick={ev => tick(ev, pop.key, pop.c)}>{isDone(pop.key) ? '✓ Completed · Undo' : 'Mark as done'}</button>
+                <button className={`dn2 s${statusOf(pop.key)}`} onClick={ev => tick(ev, pop.key, pop.c)}>{statusOf(pop.key) === 2 ? '✓ Done · Set not started' : statusOf(pop.key) === 1 ? '◐ In progress · Set done' : 'Set in progress'}</button>
               </div>
             </>
           ) : (
             <>
               <div className="hd"><input className="tt" value={pop.title} placeholder="Event title" maxLength={80} autoFocus={pop.mode === 'new'} onChange={e => setPop({ ...pop, title: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') save(); }} /><button className="x" aria-label="Close" onClick={close}>×</button></div>
-              {pop.key && isDone(pop.key) && <div className="st">✓ Completed</div>}
+              {pop.key && statusOf(pop.key) > 0 && <div className={`st s${statusOf(pop.key)}`}>{statusOf(pop.key) === 2 ? '✓ Done' : '◐ In progress'}</div>}
               <div className="fr"><label>Date</label><input type="date" value={pop.date} onChange={e => e.target.value && setPop({ ...pop, date: e.target.value })} /></div>
               <div className="fr"><label>Type</label><div className="sel"><i /><select value={pop.track} onChange={e => setPop({ ...pop, track: e.target.value })}>{tags.map(k => <option key={k || 'personal'} value={k}>{k ? TR[k as TrackKey].n : 'Personal'}</option>)}</select></div></div>
               <div className="fr"><label>Hour</label>{pop.allDay ? <span className="mut">All day</span> : <div className="hrs"><Step v={pop.s} on={setStart} /><span className="dash" /><Step v={pop.e} on={setEnd} /></div>}</div>
@@ -253,7 +255,7 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
               <div className="fr"><label>Note</label><input value={pop.note} placeholder="Add Note" maxLength={500} onChange={e => setPop({ ...pop, note: e.target.value })} /></div>
               {pop.track && <div className="hint">Also added as a task in {TR[pop.track as TrackKey].n}. Marking it done counts toward that track.</div>}
               <div className="act">
-                {pop.mode === 'edit' && pop.key && <button className={`dn2 ${isDone(pop.key) ? 'on' : ''}`} onClick={ev => tick(ev, pop.key!, popColor)}>{isDone(pop.key) ? '✓ Completed · Undo' : 'Mark as done'}</button>}
+                {pop.mode === 'edit' && pop.key && <button className={`dn2 s${statusOf(pop.key)}`} onClick={ev => tick(ev, pop.key!, popColor)}>{statusOf(pop.key) === 2 ? '✓ Done · Set not started' : statusOf(pop.key) === 1 ? '◐ In progress · Set done' : 'Set in progress'}</button>}
                 <button className="sv" disabled={!pop.title.trim()} onClick={save}>Save</button>
               </div>
               {pop.mode === 'edit' && pop.id && <button className="dl2" onClick={async () => { const id = pop.id!; setPop(null); await onRemove(id); }}>Delete event</button>}

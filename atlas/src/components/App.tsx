@@ -8,7 +8,7 @@ import Tracks from './Tracks';
 import VoiceAgent from './VoiceAgent';
 import CloudModal, { type SyncState } from './CloudModal';
 import { SEED, TASKS, TR, Task, TrackKey, setCalendarTasks } from '@/lib/data';
-import { eventKey, markActive, toggleDone } from '@/lib/done';
+import { cycleCalendarStatus, eventKey, markActive, setTaskStatus } from '@/lib/done';
 import { Ev, Progress, buildContext, itemsFor, nextClass, overall, parseDay, pct, plan, whenLabel, ymd } from '@/lib/logic';
 import { HAS_SUPABASE_CLIENT, getSupabaseClient } from '@/lib/supabase';
 import {
@@ -344,17 +344,17 @@ export default function App() {
   };
 
   const setStatus = (t: Task, v: number) => {
-    let next: Progress = { ...sRef.current, [t.id]: v };
+    let next = setTaskStatus(sRef.current, t, v);
     if (v === 2) next = markActive(next, ymd(new Date()));
     commitProgress(next);
     if (v === 2) setPulse({ id: t.id, n: Date.now() });
   };
   const boom = (x: number, y: number, c: string) => { for (let i = 0; i < 20; i++) { const d = document.createElement('i'); d.className = 'cf'; d.style.cssText = `left:${x}px;top:${y}px;background:${i % 3 ? c : '#fff'}`; document.body.appendChild(d); const a = Math.random() * 6.28, r = 40 + Math.random() * 80; d.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: `translate(${Math.cos(a) * r}px,${Math.sin(a) * r + 50}px) rotate(${Math.random() * 540}deg)`, opacity: 0 }], { duration: 800 + Math.random() * 400, easing: 'cubic-bezier(.1,.7,.3,1)' }).onfinish = () => d.remove(); } };
   const toggleCal = (key: string, at?: { x: number; y: number; c: string }) => {
-    const r = toggleDone(sRef.current, key), { done, completed } = r, next = done ? markActive(r.next, ymd(new Date())) : r.next;
+    const r = cycleCalendarStatus(sRef.current, key), { status, completed } = r, next = status === 2 ? markActive(r.next, ymd(new Date())) : r.next;
     commitProgress(next);
     if (completed.length) setPulse({ id: completed[0], n: Date.now() });
-    if (done && at) boom(at.x, at.y, at.c);
+    if (status === 2 && at) boom(at.x, at.y, at.c);
   };
 
   // ── calendar mutations (used by the UI and by the voice agent) ──

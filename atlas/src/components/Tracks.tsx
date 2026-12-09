@@ -87,6 +87,12 @@ function TaskCard({ task, status, now, onStatus }: {
       <div className="track-task-copy">
         <h4>{task.title}</h4>
         {task.note && <p>{task.note}</p>}
+        {task.details && (
+          <details className="track-task-details">
+            <summary>Read project brief</summary>
+            <p>{task.details}</p>
+          </details>
+        )}
         {task.d && (
           <span className={`track-task-date${overdue ? ' overdue' : ''}`}>
             {task.due && daysLeft !== null ? leftLabel(daysLeft) : 'Scheduled'} · {task.d}
@@ -153,17 +159,17 @@ export default function Tracks({ S, now, selected, onSelect, onStatus }: Props) 
     <div className="track-explorer">
       <section className="track-intro">
         <div>
-          <span className="track-kicker">LEARNING DASHBOARD</span>
+          <span className="track-kicker">TRACK DASHBOARD</span>
           <h2>All tracks</h2>
-          <p>One clear view of your courses, milestones, and momentum.</p>
+          <p>One clear view of your courses, events, milestones, and momentum.</p>
         </div>
-        <span className="track-intro-count">{trackKeys.length} learning paths</span>
+        <span className="track-intro-count">{trackKeys.length} tracks</span>
       </section>
 
       <section className="track-stats" aria-label="Learning overview">
         <article className="track-stat">
           <span className="track-stat-icon">◎</span>
-          <div><b>{TASKS.length}</b><span>Learning tasks</span></div>
+          <div><b>{TASKS.length}</b><span>Tracked tasks</span></div>
         </article>
         <article className="track-stat">
           <span className="track-stat-icon is-done">✓</span>
@@ -182,7 +188,7 @@ export default function Tracks({ S, now, selected, onSelect, onStatus }: Props) 
       <section className="track-orbit-section">
         <div className="track-section-heading">
           <div><span className="track-kicker">YOUR LEARNING UNIVERSE</span><h3>Progress in orbit</h3></div>
-          <span>Each planet represents a learning track</span>
+          <span>Each planet represents a track</span>
         </div>
         <TrackOrbit3D S={S} selected={selected} onSelect={onSelect} />
       </section>
