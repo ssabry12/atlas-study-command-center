@@ -1,5 +1,7 @@
 import { TASKS, TR, SCH, DAYS, TERM, G_OPEN, Task, TrackKey } from './data';
 import { planOn } from './plan';
+import { EXAMS } from './exams';
+import { PRACTICAL_EXAM_COLOR } from './exams';
 
 export type Progress = Record<string, number>;
 export interface Ev { id: string; title: string; date: string; time: string; minutes: number; track: string; note?: string }
@@ -31,6 +33,9 @@ export function itemsFor(ds: string, events: Ev[]): Item[] {
   TASKS.filter(t => t.tr === 'stan' && t.d === ds).forEach(t => a.push({ t: t.title.replace(/^(Deadline|Lecture): /, ''), s: t.due ? 'Stanford deadline' : 'Stanford lecture', time: '', c: TR.stan.c }));
   TASKS.filter(t => t.tr !== 'stan' && !t.id.startsWith('ev|') && t.d === ds).forEach(t => a.push({ t: t.title, s: t.note || TR[t.tr].n, time: t.time || '', c: TR[t.tr].c }));
   planOn(ds).forEach(b => a.push({ t: b.title, s: b.detail, time: mfmt(b.start), c: TR[b.track].c }));
+  EXAMS.filter(e => e.date === ds).forEach(e => a.push({
+    t: `${e.title} · ${e.code}`, s: `${e.type}${e.location ? ` · ${e.location}` : ''}`, time: mfmt(e.start), c: e.type === 'Practical' ? PRACTICAL_EXAM_COLOR : '#f43f5e',
+  }));
   events.filter(e => e.date === ds).forEach(e => {
     const k = e.track as TrackKey;
     a.push({ t: e.title, s: (e.minutes ? e.minutes + ' min · ' : '') + (TR[k] ? TR[k].n : 'Personal'), time: e.time || '', c: TR[k] ? TR[k].c : '#cbd5e1', eid: e.id });

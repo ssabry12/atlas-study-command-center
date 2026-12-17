@@ -4,7 +4,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { TASKS, TERM, TR, SCH, TrackKey } from '@/lib/data';
 import { Ev, Progress, c24, mfmt, tmin, ymd } from '@/lib/logic';
 import { calendarItemStatus, linkedTasks } from '@/lib/done';
-import { CalItem, Fil, itemsForDay, shortName } from '@/lib/day';
+import { ALL, CalItem, Fil, itemsForDay, shortName } from '@/lib/day';
+import { EXAMS } from '@/lib/exams';
 
 /** Week / day / month calendar fed by classes, track dates, study plan, and personal events. */
 const HH = 64, H0 = 0, H1 = 24;
@@ -50,7 +51,10 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
   const [anchor, setAnchor] = useState(today);
   const [pop, setPop] = useState<Pop | null>(null);
   const [ghost, setGhost] = useState<{ d: string; top: number } | null>(null);
-  const [fil, setFil] = useState<Fil>({ cls: true, stan: true, plan: true, mine: true, tracks: true });
+  const examPeriod = today >= '2026-12-17' && today <= '2027-01-20';
+  const examFilters: Fil = { cls: false, stan: false, plan: false, mine: true, tracks: false, exam: true };
+  const [examMode, setExamMode] = useState(examPeriod);
+  const [fil, setFil] = useState<Fil>(examPeriod ? examFilters : ALL);
   const mainRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const scRef = useRef<number | null>(null);
@@ -97,6 +101,9 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
   const bars = [...totals.entries()].sort((a, b) => b[1].m - a[1].m).slice(0, 4);
   const maxBar = bars.length ? bars[0][1].m : 1;
   const shift = (n: number) => go(view === 'week' ? addD(anchor, 7 * n) : view === 'day' ? addD(anchor, n) : ymd(new Date(y, mo + n, 1)));
+  const upcomingExam = EXAMS.filter(e => e.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const examDays = upcomingExam ? Math.max(0, Math.ceil((new Date(upcomingExam.date + 'T00:00:00').getTime() - new Date(today + 'T00:00:00').getTime()) / 86400000)) : 0;
+  const setCalendarMode = (exams: boolean) => { setExamMode(exams); setFil(exams ? examFilters : ALL); setPop(null); };
 
   const openItem = (ev: React.MouseEvent, x: CalItem) => {
     ev.stopPropagation(); remember();
@@ -150,9 +157,14 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
               <div className="c3nav"><button className="cb" aria-label="Previous" onClick={() => shift(-1)}>‹</button><button className="cb" aria-label="Next" onClick={() => shift(1)}>›</button></div>
             </div>
           </div>
-          <div className="c3f">
-            {([['cls', 'Classes', TR.uni.c], ['stan', 'Stanford', TR.stan.c], ['plan', 'Study plan', TR.sys.c], ['mine', 'My events', '#8b93a8'], ['tracks', 'Track dates', TR.events.c]] as const).map(([k, l, c]) => <button key={k} className={fil[k] ? 'on' : ''} style={{ ['--c' as string]: c }} onClick={() => setFil(p => ({ ...p, [k]: !p[k] }))}><i />{l}</button>)}
+          <div className="c3mode">
+            <button className={examMode ? 'on' : ''} onClick={() => setCalendarMode(true)}>Exam focus</button>
+            <button className={!examMode ? 'on' : ''} onClick={() => setCalendarMode(false)}>Full calendar</button>
           </div>
+          <div className="c3f">
+            {([['exam', 'Exams', '#f43f5e'], ['cls', 'Classes', TR.uni.c], ['stan', 'Stanford', TR.stan.c], ['plan', 'Study plan', TR.sys.c], ['mine', 'My events', '#8b93a8'], ['tracks', 'Track dates', TR.events.c]] as const).map(([k, l, c]) => <button key={k} className={fil[k] ? 'on' : ''} style={{ ['--c' as string]: c }} onClick={() => setFil(p => ({ ...p, [k]: !p[k] }))}><i />{l}</button>)}
+          </div>
+          {upcomingExam && <div className={`c3exam ${upcomingExam.type === 'Practical' ? 'practical' : 'final'}`}><b>Next exam · {examDays === 0 ? 'Today' : `${examDays} day${examDays === 1 ? '' : 's'}`}</b><span>{upcomingExam.title} · {upcomingExam.code}</span><small>{upcomingExam.date} · {mfmt(upcomingExam.start)}–{mfmt(upcomingExam.end)}{upcomingExam.location ? ` · ${upcomingExam.location}` : ''}</small></div>}
           {view === 'month' ? (
             <div className="c3mm">
               {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(d => <div key={d} className="w">{d}</div>)}
@@ -189,7 +201,7 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
                     }}>
                       {lanes(dayItems(ds)).map((x, k) => (
                         <button key={x.key} className={`ev2 s${statusOf(x.key)} ${isDone(x.key) ? 'isdone' : ''}`} style={{ top: Math.max(0, (x.s! - H0 * 60) / 60 * HH), height: Math.max(28, x.dur / 60 * HH - 2), left: `calc(${x.l / x.n * 100}% + 1px)`, width: `calc(${100 / x.n}% - 3px)`, background: x.c, color: fgc(x.c), animationDelay: k * 40 + 'ms' }} onClick={ev => openItem(ev, x)}>
-                          <i className="ck" role="checkbox" aria-checked={statusOf(x.key) === 1 ? 'mixed' : isDone(x.key)} aria-label={nextStatusLabel(statusOf(x.key))} onClick={ev => tick(ev, x.key, x.c)}>{statusOf(x.key) === 2 ? '✓' : statusOf(x.key) === 1 ? '◐' : ''}</i>
+                          {x.k !== 'exam' && <i className="ck" role="checkbox" aria-checked={statusOf(x.key) === 1 ? 'mixed' : isDone(x.key)} aria-label={nextStatusLabel(statusOf(x.key))} onClick={ev => tick(ev, x.key, x.c)}>{statusOf(x.key) === 2 ? '✓' : statusOf(x.key) === 1 ? '◐' : ''}</i>}
                           <b>{x.t}</b><span>{mfmt(x.s!)} – {mfmt(x.s! + x.dur)}</span>
                         </button>
                       ))}
@@ -216,7 +228,7 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
                   return (
                     <div key={x.key} role="button" tabIndex={0} className={`c3c s${status} ${dn ? 'isdone' : ''}`} style={{ ['--c' as string]: x.c }} onClick={ev => openItem(ev, x)} onKeyDown={ev => { if (ev.key === 'Enter') openItem(ev as unknown as React.MouseEvent, x); }}>
                       <i className="cbar" />
-                      <div className="tp"><b dir="auto">{x.t}</b><button className="ck" aria-label={`${nextStatusLabel(status)}: ${x.t}`} onClick={ev => tick(ev, x.key, x.c)}>{status === 2 ? '✓' : status === 1 ? '◐' : ''}</button></div>
+                      <div className="tp"><b dir="auto">{x.t}</b>{x.k !== 'exam' && <button className="ck" aria-label={`${nextStatusLabel(status)}: ${x.t}`} onClick={ev => tick(ev, x.key, x.c)}>{status === 2 ? '✓' : status === 1 ? '◐' : ''}</button>}</div>
                       <p>{x.sub}</p>
                       <div className="ft"><span><Clock />{x.s != null ? `${mfmt(x.s)} – ${mfmt(x.s + x.dur)}` : 'All day'}</span>{x.s != null && x.dur > 0 && <span>{durLabel(x.dur)}</span>}</div>
                     </div>
@@ -240,9 +252,9 @@ export default function Calendar({ events, now, S, onToggle, onAdd, onRemove, on
               <div className="fr"><label>Hour</label><span>{pop.s != null && pop.e != null ? `${mfmt(pop.s)} – ${mfmt(pop.e)}` : 'All day'}</span></div>
               {pop.detail && <p className="detail" dir="auto">{pop.detail}</p>}
               {pop.links.length > 0 && <div className="lk"><small>Counts toward</small>{pop.links.map(l => <span key={l}>{l}</span>)}</div>}
-              <div className="act">
+              {!pop.key.startsWith('exam|') && <div className="act">
                 <button className={`dn2 s${statusOf(pop.key)}`} onClick={ev => tick(ev, pop.key, pop.c)}>{statusOf(pop.key) === 2 ? '✓ Done · Set not started' : statusOf(pop.key) === 1 ? '◐ In progress · Set done' : 'Set in progress'}</button>
-              </div>
+              </div>}
             </>
           ) : (
             <>
